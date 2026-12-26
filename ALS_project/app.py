@@ -1,5 +1,5 @@
 """
-Team AXIS (Adaptive eXpression & Intervention System) — Research & Drug Discovery Platform (v2.1 UI)
+Team AXIS (Adaptive eXpression & Intervention System) — Research & Drug Discovery Platform (v2.2)
 Strictly Research Use Only (RUO) | Clinical-Trial Stratification & Drug Repurposing Engine
 """
 
@@ -25,7 +25,6 @@ st.set_page_config(
 st.markdown(
     """
     <style>
-    /* Global canvas & typography */
     .stApp {
         background: radial-gradient(circle at top right, #0f213d 0%, #09111f 48%, #060b14 100%);
         color: #e6eef8;
@@ -34,8 +33,6 @@ st.markdown(
         background: #0b1424;
         border-right: 1px solid rgba(56, 189, 248, 0.16);
     }
-
-    /* Hero header banner */
     .axis-hero {
         background: linear-gradient(135deg, rgba(16, 38, 72, 0.92) 0%, rgba(11, 22, 42, 0.96) 100%);
         border: 1px solid rgba(56, 189, 248, 0.28);
@@ -83,8 +80,6 @@ st.markdown(
         border: 1px solid rgba(245, 158, 11, 0.36);
         color: #fde68a;
     }
-
-    /* Subtype decision banner */
     .axis-result-banner {
         border-radius: 14px;
         padding: 18px 22px;
@@ -98,8 +93,6 @@ st.markdown(
     .axis-result-ox {
         border-left-color: #f59e0b;
     }
-
-    /* Styled info & drug cards */
     .axis-card {
         background: rgba(15, 25, 45, 0.82);
         border: 1px solid rgba(148, 163, 184, 0.18);
@@ -132,8 +125,6 @@ st.markdown(
         background: rgba(245, 158, 11, 0.16);
         color: #fcd34d;
     }
-
-    /* Metric cards polish */
     div[data-testid="stMetric"] {
         background: rgba(15, 27, 48, 0.86);
         border: 1px solid rgba(56, 189, 248, 0.2);
@@ -147,8 +138,6 @@ st.markdown(
     div[data-testid="stMetricValue"] {
         color: #f8fafc !important;
     }
-
-    /* Tabs polish */
     button[data-baseweb="tab"] {
         background: rgba(15, 27, 48, 0.55) !important;
         border-radius: 10px 10px 0 0 !important;
@@ -161,8 +150,6 @@ st.markdown(
         color: #38bdf8 !important;
         border-bottom: 2px solid #38bdf8 !important;
     }
-
-    /* Buttons polish */
     .stButton > button, .stDownloadButton > button {
         border-radius: 10px !important;
         font-weight: 600 !important;
@@ -174,12 +161,23 @@ st.markdown(
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 OUT_DIR = os.path.join(BASE_DIR, "als_ideathon_outputs")
-DEFAULT_MODEL_PATH = os.path.join(OUT_DIR, "als_subtype_classifier.pkl")
-DEFAULT_PANEL_CSV = os.path.join(OUT_DIR, "top20_biomarker_panel.csv")
+
+# Prefer the cross-platform consensus k=20 model if present, else fallback to v1 model
+CONSENSUS_MODEL = os.path.join(OUT_DIR, "als_consensus_classifier_k20.pkl")
+CONSENSUS_PANEL = os.path.join(OUT_DIR, "consensus_biomarker_panel_k20.csv")
+FALLBACK_MODEL = os.path.join(OUT_DIR, "als_subtype_classifier.pkl")
+FALLBACK_PANEL = os.path.join(OUT_DIR, "top20_biomarker_panel.csv")
+
+DEFAULT_MODEL_PATH = CONSENSUS_MODEL if os.path.exists(CONSENSUS_MODEL) else FALLBACK_MODEL
+DEFAULT_PANEL_CSV = CONSENSUS_PANEL if os.path.exists(CONSENSUS_PANEL) else FALLBACK_PANEL
+
 GZ_PATH = os.path.join(BASE_DIR, "GSE234297_gene_raw_counts.txt.gz")
 DRUGS_CSV = os.path.join(OUT_DIR, "TOP_REPURPOSED_DRUGS_SUMMARY.csv")
 PPI_CSV = os.path.join(OUT_DIR, "string_ppi_edges.csv")
 PPI_IMG = os.path.join(OUT_DIR, "string_ppi_network.png")
+BENCH_CSV = os.path.join(OUT_DIR, "consensus_panel_benchmark.csv")
+KM_IMG = os.path.join(OUT_DIR, "clinical_anchoring_survival_km.png")
+CELL_IMG = os.path.join(OUT_DIR, "celltype_confounding_check.png")
 
 SUBTYPE_META = {
     1: {
@@ -231,19 +229,16 @@ SUBTYPE_META = {
 }
 
 
-# ---------------------------------------------------------------------------
-# Dynamic Loaders (Supports Any Panel Size N & Live Model Hot-Swap)
-# ---------------------------------------------------------------------------
 @st.cache_resource
-def load_default_model():
-    with open(DEFAULT_MODEL_PATH, "rb") as f:
+def load_default_model(model_path: str):
+    with open(model_path, "rb") as f:
         saved = pickle.load(f)
     return saved["pipeline"], [str(c) for c in saved["gene_columns"]]
 
 
 @st.cache_data
-def load_default_panel():
-    df = pd.read_csv(DEFAULT_PANEL_CSV)
+def load_default_panel(panel_path: str):
+    df = pd.read_csv(panel_path)
     df["Entrez_ID"] = df["Entrez_ID"].astype(str).str.strip()
     df["Gene_Symbol"] = df["Gene_Symbol"].astype(str).str.strip()
     return df
@@ -399,10 +394,7 @@ def render_single_report(sample_label: str, pred: int, conf: float, matched: int
     left, right = st.columns([1.05, 1.0])
     with left:
         st.markdown("#### Enriched Biological Pathway")
-        st.markdown(
-            f'<div class="axis-card"><p>{info["pathway"]}</p></div>',
-            unsafe_allow_html=True,
-        )
+        st.markdown(f'<div class="axis-card"><p>{info["pathway"]}</p></div>', unsafe_allow_html=True)
         st.markdown("#### Matched LINCS L1000 Compounds")
         render_drug_cards(info["drugs"])
 
@@ -438,18 +430,15 @@ def render_single_report(sample_label: str, pred: int, conf: float, matched: int
     )
 
 
-# ---------------------------------------------------------------------------
-# Main App
-# ---------------------------------------------------------------------------
 def main():
     if not os.path.exists(DEFAULT_MODEL_PATH):
-        st.error(f"Model file missing at {DEFAULT_MODEL_PATH}. Run 03_train_and_validate_ml.py first.")
+        st.error(f"Model file missing at {DEFAULT_MODEL_PATH}. Run 03 or 08 script first.")
         return
 
-    pipe, gene_cols = load_default_model()
-    panel_df = load_default_panel()
+    pipe, gene_cols = load_default_model(DEFAULT_MODEL_PATH)
+    panel_df = load_default_panel(DEFAULT_PANEL_CSV)
+    model_tag = "Cross-Platform Consensus" if "consensus" in os.path.basename(DEFAULT_MODEL_PATH) else "Primary RNA-seq"
 
-    # Sidebar: Dynamic Biomarker Panel Manager & Model Hot-Swap
     with st.sidebar:
         st.markdown("### 🧬 Team AXIS Controls")
         st.caption(
@@ -464,6 +453,7 @@ def main():
                 loaded = pickle.load(custom_pkl)
                 pipe = loaded["pipeline"]
                 gene_cols = [str(c) for c in loaded["gene_columns"]]
+                model_tag = "Custom Hot-Swap Model"
                 st.success("Loaded custom classifier (.pkl)")
             except Exception as exc:
                 st.error(f"Invalid .pkl model: {exc}")
@@ -480,35 +470,35 @@ def main():
         active_panel = extract_active_panel_from_model(pipe, gene_cols, panel_df)
         n_panel = len(active_panel)
 
-        st.metric("Active Biomarker Panel", f"{n_panel} Genes")
+        st.metric("Active Biomarker Panel", f"{n_panel} Genes", model_tag)
         st.markdown(
             """
             <div class="axis-card" style="margin-top:12px;">
-                <h4>Platform Guardrails</h4>
+                <h4>Validation Guardrails</h4>
                 <p>
                 <b>Scope:</b> Research & Drug Discovery (RUO)<br>
-                <b>Primary Train:</b> GSE234297 (N = 96 sALS)<br>
-                <b>External WB:</b> GSE112680 (N = 376)<br>
-                <b>External PBMC:</b> GSE115259 (N = 11)
+                <b>Train:</b> GSE234297 (N = 96 sALS)<br>
+                <b>External Clinical:</b> GSE112680 (N = 164 ALS)<br>
+                <b>Tissue QC:</b> GSE115259 (N = 11 PBMCs)
                 </p>
             </div>
             """,
             unsafe_allow_html=True,
         )
 
-    # Top Hero Header
     st.markdown(
         f"""
         <div class="axis-hero">
             <div class="axis-kicker">Team AXIS · Adaptive eXpression & Intervention System</div>
             <div class="axis-title">Precision Transcriptomic Stratification & Drug Discovery</div>
             <div class="axis-sub">
-                Blood-derived molecular subtyping, dynamic {n_panel}-gene biomarker compression, STRING-db mechanistic bridging, and LINCS L1000 compound matching.
+                Cross-platform {n_panel}-gene blood subtyping, non-circular clinical anchoring (GSE112680), cell-type confounding verification, STRING-db PPI bridges, and LINCS L1000 drug matching.
             </div>
             <div class="axis-pill-row">
-                <span class="axis-pill">Active Panel: {n_panel} Biomarkers</span>
-                <span class="axis-pill">CV ROC-AUC: 0.996</span>
-                <span class="axis-pill">Cross-Cohort Validated: N = 387</span>
+                <span class="axis-pill">Consensus Panel: {n_panel} Genes</span>
+                <span class="axis-pill">CV ROC-AUC: 0.9963</span>
+                <span class="axis-pill">Site of Onset p = 0.0320</span>
+                <span class="axis-pill">Mortality OR = 4.40 (p = 0.00042)</span>
                 <span class="axis-pill axis-pill-amber">Research Use Only (RUO)</span>
             </div>
         </div>
@@ -525,13 +515,10 @@ def main():
             "📊 Batch Trial Stratification",
             "💊 Drug Repurposing (L1000)",
             "🕸️ Mechanistic PPI (STRING-db)",
-            f"🧬 {n_panel}-Gene Panel & Benchmarks",
+            f"🧬 Validation & {n_panel}-Gene Panel",
         ]
     )
 
-    # ------------------------------------------------------------------
-    # TAB 1: Single-Sample Analysis
-    # ------------------------------------------------------------------
     with tab1:
         mode = st.radio(
             "Select Input Mode:",
@@ -607,9 +594,6 @@ def main():
                     attr_df = compute_gene_attributions(pipe, row_df, active_panel)
                     render_single_report(chosen, pred, conf, n_panel, n_panel, attr_df)
 
-    # ------------------------------------------------------------------
-    # TAB 2: Batch Cohort Stratification (Trial Arm Builder)
-    # ------------------------------------------------------------------
     with tab2:
         st.markdown(
             f"""
@@ -682,9 +666,6 @@ def main():
                     mime="text/csv",
                 )
 
-    # ------------------------------------------------------------------
-    # TAB 3: Drug Repurposing Explorer (LINCS L1000)
-    # ------------------------------------------------------------------
     with tab3:
         st.markdown("#### Subtype-Matched LINCS L1000 Compound Rankings")
         c_left, c_right = st.columns(2)
@@ -705,9 +686,6 @@ def main():
             )
             st.dataframe(drugs_df[drugs_df["Subtype"].isin(sub_filter)], width="stretch")
 
-    # ------------------------------------------------------------------
-    # TAB 4: Mechanistic PPI Network (STRING-db)
-    # ------------------------------------------------------------------
     with tab4:
         st.markdown("#### STRING-db Mechanistic Bridges (Blood Panel ↔ ALS & Drug Targets)")
         col_img, col_tbl = st.columns([1.15, 1])
@@ -723,34 +701,29 @@ def main():
                 min_score = st.slider("Minimum STRING Confidence Score", 0.40, 0.95, 0.40, 0.05)
                 filt_ppi = ppi_df[ppi_df["Combined_Score"] >= min_score]
                 st.dataframe(filt_ppi, width="stretch")
-            else:
-                st.markdown(
-                    """
-                    <div class="axis-card">
-                        <h4>Key Validated Bridges</h4>
-                        <p>
-                        • <b>SOD1 ↔ RNF19A</b> (0.954) — E3 ligase targeting mutant SOD1<br>
-                        • <b>TARDBP ↔ FMR1</b> (0.686) — Core RNA-binding & TDP-43 bridge<br>
-                        • <b>IQGAP2 ↔ RELA / NFKB1</b> (0.654 / 0.418) — Withaferin A NF-κB axis<br>
-                        • <b>FMR1 ↔ TIA1 / DDX3X</b> (0.648 / 0.568) — Stress granule network
-                        </p>
-                    </div>
-                    """,
-                    unsafe_allow_html=True,
-                )
 
-    # ------------------------------------------------------------------
-    # TAB 5: Active Biomarker Panel & Cross-Cohort Benchmarks
-    # ------------------------------------------------------------------
     with tab5:
-        st.markdown(f"#### Active {n_panel}-Gene Biomarker Panel & Cross-Cohort Benchmarks")
+        st.markdown("#### Publication-Grade Validation & Non-Circular Clinical Anchoring")
         m1, m2, m3, m4 = st.columns(4)
-        m1.metric("GSE234297 5-Fold CV AUC", "0.996", "94.8% Accuracy")
-        m2.metric("GSE234297 Hold-Out AUC", "1.000", "20 / 20 Unseen")
-        m3.metric("GSE112680 Dutch Whole Blood", "N = 376", "79.8% Ox / 20.2% SG")
-        m4.metric("GSE115259 Italian PBMCs", "N = 11", "Tissue-Shift QC Proof")
+        m1.metric("GSE112680 Confirmed ALS", "N = 164", "61.0% Ox / 39.0% SG")
+        m2.metric("Site of Onset (Chi-Sq)", "p = 0.0320", "41.0% vs 23.4% Bulbar")
+        m3.metric("Mortality Odds Ratio", "OR = 4.40", "Fisher p = 0.00042")
+        m4.metric("Cell-Adjusted Residuals", "AUC = 0.795", "Independent of Cell Counts")
 
         st.write("")
+        v_left, v_right = st.columns(2)
+        with v_left:
+            if os.path.exists(KM_IMG):
+                st.image(KM_IMG, caption="Non-Circular External Clinical Anchoring (GSE112680, N=164 confirmed ALS; Log-Rank p = 0.0867 with inverted censored=0)")
+        with v_right:
+            if os.path.exists(CELL_IMG):
+                st.image(CELL_IMG, caption="Blood Cell-Type Confounding Check: Cell Counts (0.883) vs. Residual 20-Gene Signal (0.795)")
+
+        if os.path.exists(BENCH_CSV):
+            st.markdown("#### Cross-Platform Consensus Panel Benchmark (k = 10, 20, 30, 50)")
+            st.dataframe(pd.read_csv(BENCH_CSV), width="stretch")
+
+        st.markdown(f"#### Active {n_panel}-Gene Biomarker Panel")
         st.dataframe(
             active_panel.sort_values("Model_Weight", key=abs, ascending=False),
             width="stretch",

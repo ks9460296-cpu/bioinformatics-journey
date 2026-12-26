@@ -1,0 +1,4 @@
+Model,CV_ROC_AUC,SD
+Blood Cell Counts Alone (4 lineages),0.8825,0.0426
+Cell-Type-Adjusted 20-Gene Residuals,0.7945,0.117
+Full 20-Gene Consensus Panel,1.0,0.0
