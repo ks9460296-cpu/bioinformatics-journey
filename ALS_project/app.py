@@ -1,22 +1,9 @@
 """
-Team AXIS (Adaptive eXpression & Intervention System) — Research & Drug Discovery Platform (v2.0)
+Team AXIS (Adaptive eXpression & Intervention System) — Research & Drug Discovery Platform (v2.1 UI)
 Strictly Research Use Only (RUO) | Clinical-Trial Stratification & Drug Repurposing Engine
-
-Key v2.0 Upgrades:
-- Dynamic N-Gene Panel Architecture: Zero hardcoded gene counts; automatically adapts if your
-  biomarker panel scales from 20 -> 50 -> 100+ genes, and supports live .pkl + panel CSV hot-swap.
-- Tab 1: Single-Sample Stratification + Per-Gene Explainable ML Attribution + Report Export
-- Tab 2: Batch Cohort Stratification (Trial Arm Builder) with Cross-Platform Z-Score Alignment
-- Tab 3: LINCS L1000 Drug Repurposing Explorer with PubMed Links
-- Tab 4: STRING-db Mechanistic PPI Network Viewer & Edge Filter
-- Tab 5: Active Biomarker Panel & Cross-Cohort Validation Benchmarks
-
-Run locally:
-    streamlit run app.py
 """
 
 import os
-import io
 import gzip
 import pickle
 from datetime import datetime
@@ -29,6 +16,160 @@ st.set_page_config(
     page_title="Team AXIS | Precision Research & Drug Discovery",
     page_icon="🧬",
     layout="wide",
+    initial_sidebar_state="expanded",
+)
+
+# ---------------------------------------------------------------------------
+# Custom Biotech SaaS Interface Styling (Deep Navy & Electric Cyan Theme)
+# ---------------------------------------------------------------------------
+st.markdown(
+    """
+    <style>
+    /* Global canvas & typography */
+    .stApp {
+        background: radial-gradient(circle at top right, #0f213d 0%, #09111f 48%, #060b14 100%);
+        color: #e6eef8;
+    }
+    section[data-testid="stSidebar"] {
+        background: #0b1424;
+        border-right: 1px solid rgba(56, 189, 248, 0.16);
+    }
+
+    /* Hero header banner */
+    .axis-hero {
+        background: linear-gradient(135deg, rgba(16, 38, 72, 0.92) 0%, rgba(11, 22, 42, 0.96) 100%);
+        border: 1px solid rgba(56, 189, 248, 0.28);
+        border-radius: 16px;
+        padding: 24px 28px;
+        margin-bottom: 20px;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    }
+    .axis-kicker {
+        font-size: 0.78rem;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: #38bdf8;
+        font-weight: 600;
+        margin-bottom: 6px;
+    }
+    .axis-title {
+        font-size: 2.05rem;
+        font-weight: 700;
+        color: #f8fafc;
+        margin: 0 0 8px 0;
+        line-height: 1.2;
+    }
+    .axis-sub {
+        font-size: 0.98rem;
+        color: #94a3b8;
+        margin: 0 0 14px 0;
+    }
+    .axis-pill-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    .axis-pill {
+        background: rgba(56, 189, 248, 0.12);
+        border: 1px solid rgba(56, 189, 248, 0.32);
+        color: #bae6fd;
+        font-size: 0.78rem;
+        padding: 4px 11px;
+        border-radius: 999px;
+        font-weight: 500;
+    }
+    .axis-pill-amber {
+        background: rgba(245, 158, 11, 0.14);
+        border: 1px solid rgba(245, 158, 11, 0.36);
+        color: #fde68a;
+    }
+
+    /* Subtype decision banner */
+    .axis-result-banner {
+        border-radius: 14px;
+        padding: 18px 22px;
+        margin: 12px 0 18px 0;
+        border-left: 5px solid #38bdf8;
+        background: rgba(15, 31, 56, 0.85);
+        border-top: 1px solid rgba(148, 163, 184, 0.16);
+        border-right: 1px solid rgba(148, 163, 184, 0.16);
+        border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+    }
+    .axis-result-ox {
+        border-left-color: #f59e0b;
+    }
+
+    /* Styled info & drug cards */
+    .axis-card {
+        background: rgba(15, 25, 45, 0.82);
+        border: 1px solid rgba(148, 163, 184, 0.18);
+        border-radius: 12px;
+        padding: 16px 18px;
+        margin-bottom: 12px;
+    }
+    .axis-card h4 {
+        margin: 0 0 6px 0;
+        color: #f1f5f9;
+        font-size: 1.0rem;
+    }
+    .axis-card p {
+        margin: 0;
+        color: #cbd5e1;
+        font-size: 0.9rem;
+        line-height: 1.5;
+    }
+    .axis-drug-tag {
+        display: inline-block;
+        font-size: 0.74rem;
+        padding: 2px 8px;
+        border-radius: 6px;
+        background: rgba(56, 189, 248, 0.16);
+        color: #7dd3fc;
+        margin-bottom: 6px;
+        font-weight: 600;
+    }
+    .axis-drug-tag-exp {
+        background: rgba(245, 158, 11, 0.16);
+        color: #fcd34d;
+    }
+
+    /* Metric cards polish */
+    div[data-testid="stMetric"] {
+        background: rgba(15, 27, 48, 0.86);
+        border: 1px solid rgba(56, 189, 248, 0.2);
+        border-radius: 12px;
+        padding: 14px 16px;
+    }
+    div[data-testid="stMetricLabel"] {
+        color: #94a3b8 !important;
+        font-size: 0.82rem !important;
+    }
+    div[data-testid="stMetricValue"] {
+        color: #f8fafc !important;
+    }
+
+    /* Tabs polish */
+    button[data-baseweb="tab"] {
+        background: rgba(15, 27, 48, 0.55) !important;
+        border-radius: 10px 10px 0 0 !important;
+        padding: 8px 16px !important;
+        color: #cbd5e1 !important;
+        font-weight: 500 !important;
+    }
+    button[data-baseweb="tab"][aria-selected="true"] {
+        background: rgba(56, 189, 248, 0.16) !important;
+        color: #38bdf8 !important;
+        border-bottom: 2px solid #38bdf8 !important;
+    }
+
+    /* Buttons polish */
+    .stButton > button, .stDownloadButton > button {
+        border-radius: 10px !important;
+        font-weight: 600 !important;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
 )
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -44,20 +185,22 @@ SUBTYPE_META = {
     1: {
         "short": "ALS-SG / Interferon-Stress",
         "code": "Subtype 1 (ALS-SG)",
-        "pathway": "Stress Granule Assembly (C9ORF72, TIA1, DDX3X; Adj. p=2.32e-4) & Defense Response to Virus (Adj. p=2.58e-6)",
+        "pathway": "Stress Granule Assembly (C9ORF72, TIA1, DDX3X; Adj. p = 2.32e-4) & Defense Response to Virus (Adj. p = 2.58e-6)",
         "drugs": [
             {
                 "name": "Withaferin A",
-                "stat": "Adj. p = 5.82e-8 (FDR < 0.05)",
+                "stat": "Adj. p = 5.82e-8 · FDR < 0.05",
+                "exploratory": False,
                 "score": 477.55,
-                "mechanism": "NF-kB inhibitor; induces autophagy and mitigates TDP-43 pathology in ALS/FTLD models",
+                "mechanism": "NF-kB inhibitor; induces autophagy and mitigates TDP-43 pathology in ALS/FTLD models.",
                 "pubmed": "https://pubmed.ncbi.nlm.nih.gov/33078279/",
             },
             {
                 "name": "Celastrol",
-                "stat": "Adj. p = 6.19e-4 (FDR < 0.05)",
+                "stat": "Adj. p = 6.19e-4 · FDR < 0.05",
+                "exploratory": False,
                 "score": 153.45,
-                "mechanism": "HSP70 activator; reduces glial neuroinflammation and extends survival in SOD1-G93A mice",
+                "mechanism": "HSP70 activator; reduces glial neuroinflammation and extends survival in SOD1-G93A mice.",
                 "pubmed": "https://pubmed.ncbi.nlm.nih.gov/16909005/",
             },
         ],
@@ -65,20 +208,22 @@ SUBTYPE_META = {
     0: {
         "short": "ALS-Ox / Vascular-Immune",
         "code": "Subtype 2 (ALS-Ox)",
-        "pathway": "Hydrogen Peroxide Catabolic Process (HBM, HBA1, HBQ1; Adj. p=2.26e-5) & Complement Activation (Adj. p=0.051)",
+        "pathway": "Hydrogen Peroxide Catabolic Process (HBM, HBA1, HBQ1; Adj. p = 2.26e-5) & Complement Activation (Adj. p = 0.051)",
         "drugs": [
             {
                 "name": "PHA-767491",
-                "stat": "Adj. p = 0.108 (Exploratory)",
+                "stat": "Adj. p = 0.108 · Exploratory",
+                "exploratory": True,
                 "score": 932.21,
-                "mechanism": "CDC7 kinase inhibitor; blocks pathological TDP-43 phosphorylation in ALS/FTD models",
+                "mechanism": "CDC7 kinase inhibitor; blocks pathological TDP-43 phosphorylation in ALS/FTD models.",
                 "pubmed": "https://pubmed.ncbi.nlm.nih.gov/33525757/",
             },
             {
                 "name": "Docetaxel",
-                "stat": "Adj. p = 0.108 (Exploratory)",
+                "stat": "Adj. p = 0.108 · Exploratory",
+                "exploratory": True,
                 "score": 799.14,
-                "mechanism": "Microtubule-stabilizing compound ranked via LINCS L1000 signature reversal",
+                "mechanism": "Microtubule-stabilizing compound ranked via LINCS L1000 signature reversal.",
                 "pubmed": "https://pubmed.ncbi.nlm.nih.gov/?term=docetaxel+ALS+microtubule",
             },
         ],
@@ -106,7 +251,6 @@ def load_default_panel():
 
 @st.cache_data
 def load_cohort_reference(gene_cols: tuple):
-    """Load GSE234297 sALS samples for Quick Test & cross-platform Z-score alignment."""
     if not os.path.exists(GZ_PATH):
         return pd.DataFrame()
     with gzip.open(GZ_PATH, "rt") as f:
@@ -120,10 +264,6 @@ def load_cohort_reference(gene_cols: tuple):
 
 
 def extract_active_panel_from_model(pipe, gene_cols: list, panel_df: pd.DataFrame) -> pd.DataFrame:
-    """
-    Dynamically syncs panel metadata with whatever N biomarkers are inside the active model.
-    If the model is retrained with 30, 50, or 100 biomarkers, the UI updates automatically.
-    """
     if hasattr(pipe, "named_steps") and "select" in pipe.named_steps:
         mask = pipe.named_steps["select"].get_support()
         selected_ids = [str(g) for g, keep in zip(gene_cols, mask) if keep]
@@ -150,7 +290,6 @@ def extract_active_panel_from_model(pipe, gene_cols: list, panel_df: pd.DataFram
 
 
 def compute_gene_attributions(pipe, row_df: pd.DataFrame, active_panel: pd.DataFrame) -> pd.DataFrame:
-    """Compute per-gene linear attribution (weight * scaled_expression) for explainable ML."""
     if not (hasattr(pipe, "named_steps") and {"select", "scale", "clf"}.issubset(pipe.named_steps.keys())):
         return pd.DataFrame()
     X_sel = pipe.named_steps["select"].transform(row_df)
@@ -169,7 +308,6 @@ def compute_gene_attributions(pipe, row_df: pd.DataFrame, active_panel: pd.DataF
 
 
 def build_template_csv(active_panel: pd.DataFrame, ref_df: pd.DataFrame) -> bytes:
-    """Generate a dynamic N-gene CSV template matching the currently loaded model."""
     vals = []
     for eid in active_panel["Entrez_ID"]:
         if not ref_df.empty and eid in ref_df.columns:
@@ -210,9 +348,39 @@ def build_research_report_md(sample_label: str, pred: int, conf: float, matched:
     return "\n".join(lines).encode("utf-8")
 
 
+def render_drug_cards(drugs: list):
+    for d in drugs:
+        tag_cls = "axis-drug-tag axis-drug-tag-exp" if d["exploratory"] else "axis-drug-tag"
+        st.markdown(
+            f"""
+            <div class="axis-card">
+                <span class="{tag_cls}">{d['stat']} · Score {d['score']}</span>
+                <h4>{d['name']}</h4>
+                <p>{d['mechanism']} <a href="{d['pubmed']}" target="_blank" style="color:#38bdf8; text-decoration:none; font-weight:600;">PubMed ↗</a></p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+
 def render_single_report(sample_label: str, pred: int, conf: float, matched: int, total_n: int, attr_df: pd.DataFrame):
     info = SUBTYPE_META[pred]
-    st.subheader(f"Research Stratification Card — {sample_label}")
+    banner_cls = "axis-result-banner" if pred == 1 else "axis-result-banner axis-result-ox"
+    accent_hex = "#38bdf8" if pred == 1 else "#f59e0b"
+
+    st.markdown(
+        f"""
+        <div class="{banner_cls}">
+            <div style="font-size:0.76rem; letter-spacing:0.12em; text-transform:uppercase; color:{accent_hex}; font-weight:600;">
+                Stratification Output · {sample_label}
+            </div>
+            <div style="font-size:1.45rem; font-weight:700; color:#f8fafc; margin-top:4px;">
+                {info['short']} <span style="font-size:0.95rem; font-weight:500; color:#94a3b8;">({info['code']})</span>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
     coverage_ratio = matched / max(total_n, 1)
     if coverage_ratio < 0.80:
@@ -222,36 +390,48 @@ def render_single_report(sample_label: str, pred: int, conf: float, matched: int
         )
 
     c1, c2, c3 = st.columns(3)
-    c1.metric("Predicted Subtype", info["short"], info["code"])
+    c1.metric("Predicted Subtype", info["short"].split(" / ")[0], info["code"])
     c2.metric("Model Confidence", f"{conf:.1%}")
     c3.metric("Active Panel Coverage", f"{matched} / {total_n} genes")
     st.progress(min(max(conf, 0.0), 1.0))
 
-    left, right = st.columns(2)
+    st.write("")
+    left, right = st.columns([1.05, 1.0])
     with left:
         st.markdown("#### Enriched Biological Pathway")
-        st.info(info["pathway"])
+        st.markdown(
+            f'<div class="axis-card"><p>{info["pathway"]}</p></div>',
+            unsafe_allow_html=True,
+        )
         st.markdown("#### Matched LINCS L1000 Compounds")
-        for d in info["drugs"]:
-            st.markdown(f"- **[{d['name']}]({d['pubmed']})** — {d['stat']}  \n  *{d['mechanism']}*")
+        render_drug_cards(info["drugs"])
 
     with right:
         st.markdown("#### Explainable ML: Top Biomarker Drivers")
         if not attr_df.empty:
             top_k = attr_df.head(10).iloc[::-1]
-            fig, ax = plt.subplots(figsize=(6, 3.8), dpi=130)
-            colors = ["#2575fc" if v >= 0 else "#e07a5f" for v in top_k["Contribution"]]
-            ax.barh(top_k["Gene_Symbol"], top_k["Contribution"], color=colors)
-            ax.axvline(0, color="#666666", lw=0.9)
-            ax.set_xlabel("Weighted Attribution  (← ALS-Ox  |  ALS-SG →)")
-            ax.set_title("Per-Sample Gene Contributions")
+            fig, ax = plt.subplots(figsize=(6.2, 4.1), dpi=140)
+            fig.patch.set_facecolor("#0f192d")
+            ax.set_facecolor("#0f192d")
+            colors = ["#38bdf8" if v >= 0 else "#f59e0b" for v in top_k["Contribution"]]
+            ax.barh(top_k["Gene_Symbol"], top_k["Contribution"], color=colors, height=0.68)
+            ax.axvline(0, color="#64748b", lw=1.0, linestyle="--")
+            ax.set_xlabel("Weighted Attribution  (← ALS-Ox  |  ALS-SG →)", color="#cbd5e1", fontsize=9.5)
+            ax.set_title("Per-Sample Gene Contributions", color="#f8fafc", fontsize=11, pad=10)
+            ax.tick_params(colors="#cbd5e1", labelsize=9)
+            for spine in ["top", "right"]:
+                ax.spines[spine].set_visible(False)
+            for spine in ["left", "bottom"]:
+                ax.spines[spine].set_color("#334155")
+            ax.grid(axis="x", color="#1e293b", linestyle=":", linewidth=0.8)
+            ax.set_axisbelow(True)
             plt.tight_layout()
             st.pyplot(fig)
             plt.close(fig)
 
     report_bytes = build_research_report_md(sample_label, pred, conf, matched, total_n, attr_df)
     st.download_button(
-        "Download Research Report (.md)",
+        "⬇ Download Research Report (.md)",
         data=report_bytes,
         file_name=f"AXIS_Report_{sample_label.replace(' ', '_')}.md",
         mime="text/markdown",
@@ -262,11 +442,6 @@ def render_single_report(sample_label: str, pred: int, conf: float, matched: int
 # Main App
 # ---------------------------------------------------------------------------
 def main():
-    st.title("🧬 Team AXIS — Adaptive eXpression & Intervention System")
-    st.caption(
-        "Research & Drug Discovery Platform (RUO) | Blood Transcriptomic Stratification & Subtype-Matched Drug Repurposing"
-    )
-
     if not os.path.exists(DEFAULT_MODEL_PATH):
         st.error(f"Model file missing at {DEFAULT_MODEL_PATH}. Run 03_train_and_validate_ml.py first.")
         return
@@ -276,10 +451,10 @@ def main():
 
     # Sidebar: Dynamic Biomarker Panel Manager & Model Hot-Swap
     with st.sidebar:
-        st.header("AXIS Model & Panel Manager")
+        st.markdown("### 🧬 Team AXIS Controls")
         st.caption(
-            "Future-proof architecture: when your biomarker panel scales (20 → 50 → 100+ genes), "
-            "upload the updated `.pkl` and panel `.csv` below to hot-swap immediately."
+            "Dynamic N-gene architecture: hot-swap a retrained `.pkl` and panel `.csv` "
+            "(20 → 50 → 100+ genes) without changing any code."
         )
         custom_pkl = st.file_uploader("Hot-swap Classifier (.pkl)", type=["pkl"])
         custom_panel = st.file_uploader("Hot-swap Biomarker Panel (.csv)", type=["csv"])
@@ -306,20 +481,51 @@ def main():
         n_panel = len(active_panel)
 
         st.metric("Active Biomarker Panel", f"{n_panel} Genes")
-        st.markdown("---")
-        st.markdown("**Scope:** Research Use Only (RUO)  \n**Primary Cohort:** GSE234297 (N=96 sALS)  \n**External Validated:** GSE112680 (N=376)")
+        st.markdown(
+            """
+            <div class="axis-card" style="margin-top:12px;">
+                <h4>Platform Guardrails</h4>
+                <p>
+                <b>Scope:</b> Research & Drug Discovery (RUO)<br>
+                <b>Primary Train:</b> GSE234297 (N = 96 sALS)<br>
+                <b>External WB:</b> GSE112680 (N = 376)<br>
+                <b>External PBMC:</b> GSE115259 (N = 11)
+                </p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+    # Top Hero Header
+    st.markdown(
+        f"""
+        <div class="axis-hero">
+            <div class="axis-kicker">Team AXIS · Adaptive eXpression & Intervention System</div>
+            <div class="axis-title">Precision Transcriptomic Stratification & Drug Discovery</div>
+            <div class="axis-sub">
+                Blood-derived molecular subtyping, dynamic {n_panel}-gene biomarker compression, STRING-db mechanistic bridging, and LINCS L1000 compound matching.
+            </div>
+            <div class="axis-pill-row">
+                <span class="axis-pill">Active Panel: {n_panel} Biomarkers</span>
+                <span class="axis-pill">CV ROC-AUC: 0.996</span>
+                <span class="axis-pill">Cross-Cohort Validated: N = 387</span>
+                <span class="axis-pill axis-pill-amber">Research Use Only (RUO)</span>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
     ref_df = load_cohort_reference(tuple(gene_cols))
-    n_panel = len(active_panel)
     sym_to_entrez = dict(zip(active_panel["Gene_Symbol"], active_panel["Entrez_ID"]))
 
     tab1, tab2, tab3, tab4, tab5 = st.tabs(
         [
             "🔬 Single-Sample Analysis",
-            "📊 Batch Cohort (Trial Builder)",
+            "📊 Batch Trial Stratification",
             "💊 Drug Repurposing (L1000)",
             "🕸️ Mechanistic PPI (STRING-db)",
-            f"🧬 Active {n_panel}-Gene Panel & Benchmarks",
+            f"🧬 {n_panel}-Gene Panel & Benchmarks",
         ]
     )
 
@@ -328,23 +534,30 @@ def main():
     # ------------------------------------------------------------------
     with tab1:
         mode = st.radio(
-            "Input Source:",
-            ["Upload External Sample CSV", "Select GSE234297 Reference Sample"],
+            "Select Input Mode:",
+            ["Upload External Sample CSV", "Inspect GSE234297 Reference Sample"],
             horizontal=True,
         )
 
         if mode == "Upload External Sample CSV":
-            st.download_button(
-                f"Download Dynamic {n_panel}-Gene Sample Template (.csv)",
-                data=build_template_csv(active_panel, ref_df),
-                file_name=f"AXIS_{n_panel}gene_template.csv",
-                mime="text/csv",
-            )
-            uploaded = st.file_uploader(
-                f"Upload sample CSV (columns: Entrez_ID or Gene_Symbol, plus Log2_CPM_Expression)",
-                type=["csv"],
-                key="single_csv",
-            )
+            col_dl, col_up = st.columns([1, 2])
+            with col_dl:
+                st.markdown("#### 1. Template Format")
+                st.caption(f"Auto-generated for the currently loaded {n_panel}-gene panel.")
+                st.download_button(
+                    f"⬇ Download {n_panel}-Gene Template (.csv)",
+                    data=build_template_csv(active_panel, ref_df),
+                    file_name=f"AXIS_{n_panel}gene_template.csv",
+                    mime="text/csv",
+                )
+            with col_up:
+                st.markdown("#### 2. Upload Sample Expression CSV")
+                uploaded = st.file_uploader(
+                    "Columns required: Entrez_ID or Gene_Symbol, plus Log2_CPM_Expression",
+                    type=["csv"],
+                    key="single_csv",
+                )
+
             if uploaded is not None:
                 df_in = pd.read_csv(uploaded)
                 if "Log2_CPM_Expression" not in df_in.columns:
@@ -354,7 +567,6 @@ def main():
                         df_in["Entrez_ID"] = df_in["Gene_Symbol"].astype(str).str.strip().map(sym_to_entrez)
 
                     row_vec = pd.Series(0.0, index=gene_cols)
-                    # Pre-fill missing genes with cohort median when available to prevent zero-skew
                     if not ref_df.empty:
                         for eid in active_panel["Entrez_ID"]:
                             if eid in ref_df.columns:
@@ -380,8 +592,14 @@ def main():
             else:
                 sample_list = ref_df.index.tolist()
                 default_idx = next((i for i, s in enumerate(sample_list) if "case27" in s.lower()), 0)
-                chosen = st.selectbox("Select sALS sample:", sample_list, index=default_idx)
-                if st.button("Run Stratification & Attribution", type="primary"):
+                c_sel, c_btn = st.columns([2, 1])
+                with c_sel:
+                    chosen = st.selectbox("Select sALS Cohort Sample:", sample_list, index=default_idx)
+                with c_btn:
+                    st.write("")
+                    st.write("")
+                    run_clicked = st.button("Run Stratification & Attribution", type="primary")
+                if run_clicked:
                     row_df = ref_df.loc[[chosen]]
                     pred = int(pipe.predict(row_df)[0])
                     prob_sg = float(pipe.predict_proba(row_df)[0, 1])
@@ -394,25 +612,28 @@ def main():
     # ------------------------------------------------------------------
     with tab2:
         st.markdown(
-            f"Upload a multi-sample expression matrix (`Gene_Symbol` or `Entrez_ID` as the first column, "
-            f"sample IDs as remaining columns) to stratify an entire cohort using the active **{n_panel}-gene panel**."
+            f"""
+            <div class="axis-card">
+                <h4>Clinical Trial Arm Stratification (Multi-Sample Matrix)</h4>
+                <p>Upload a wide CSV matrix (first column: <code>Gene_Symbol</code> or <code>Entrez_ID</code>; remaining columns: sample IDs) to assign an entire cohort using the active <b>{n_panel}-gene panel</b>.</p>
+            </div>
+            """,
+            unsafe_allow_html=True,
         )
         apply_z = st.checkbox(
-            "Apply Cross-Platform Z-Score Alignment (recommended for external microarray/NextSeq cohorts)",
+            "Apply Cross-Platform Z-Score Alignment (recommended for external microarray / NextSeq cohorts)",
             value=True,
         )
         batch_file = st.file_uploader("Upload Multi-Sample Cohort Matrix (.csv)", type=["csv"], key="batch_csv")
         if batch_file is not None:
             mat = pd.read_csv(batch_file, index_col=0)
             mat.index = mat.index.astype(str).str.strip()
-            # Map gene symbols -> Entrez IDs where applicable
-            mapped_idx = [sym_to_entrez.get(idx, idx) for idx in mat.index]
-            mat.index = mapped_idx
+            mat.index = [sym_to_entrez.get(idx, idx) for idx in mat.index]
             mat = mat.groupby(mat.index).mean()
 
             panel_eids = active_panel["Entrez_ID"].tolist()
             matched_eids = [e for e in panel_eids if e in mat.index]
-            st.info(f"Detected **{mat.shape[1]} samples** | Matched **{len(matched_eids)}/{n_panel}** active panel biomarkers.")
+            st.info(f"Detected **{mat.shape[1]} samples** · Matched **{len(matched_eids)} / {n_panel}** active biomarkers.")
 
             if len(matched_eids) == 0:
                 st.error("No panel biomarkers matched the first column (use HGNC symbols or Entrez IDs).")
@@ -455,7 +676,7 @@ def main():
                 )
                 st.dataframe(res_df, width="stretch")
                 st.download_button(
-                    "Download Stratified Trial Assignments (.csv)",
+                    "⬇ Download Stratified Trial Assignments (.csv)",
                     data=res_df.to_csv(index=False).encode("utf-8"),
                     file_name="AXIS_Batch_Trial_Stratification.csv",
                     mime="text/csv",
@@ -465,38 +686,34 @@ def main():
     # TAB 3: Drug Repurposing Explorer (LINCS L1000)
     # ------------------------------------------------------------------
     with tab3:
-        st.subheader("Subtype-Matched LINCS L1000 Repurposing Candidates")
+        st.markdown("#### Subtype-Matched LINCS L1000 Compound Rankings")
+        c_left, c_right = st.columns(2)
+        with c_left:
+            st.markdown("##### ALS-SG / Interferon-Stress (Validated FDR < 0.05)")
+            render_drug_cards(SUBTYPE_META[1]["drugs"])
+        with c_right:
+            st.markdown("##### ALS-Ox / Vascular-Immune (Exploratory Hypothesis)")
+            render_drug_cards(SUBTYPE_META[0]["drugs"])
+
         if os.path.exists(DRUGS_CSV):
+            st.markdown("#### Full LINCS L1000 Perturbation Table")
             drugs_df = pd.read_csv(DRUGS_CSV)
             sub_filter = st.multiselect(
                 "Filter by Subtype:",
                 options=drugs_df["Subtype"].unique().tolist(),
                 default=drugs_df["Subtype"].unique().tolist(),
             )
-            view_df = drugs_df[drugs_df["Subtype"].isin(sub_filter)]
-            st.dataframe(view_df, width="stretch")
-        else:
-            st.info("Showing verified LINCS L1000 summary from GSE234297.")
-
-        c_left, c_right = st.columns(2)
-        with c_left:
-            st.markdown("#### ALS-SG / Interferon-Stress (FDR < 0.05)")
-            for d in SUBTYPE_META[1]["drugs"]:
-                st.markdown(f"- **[{d['name']}]({d['pubmed']})** ({d['stat']}) — {d['mechanism']}")
-        with c_right:
-            st.markdown("#### ALS-Ox / Vascular-Immune (Exploratory)")
-            for d in SUBTYPE_META[0]["drugs"]:
-                st.markdown(f"- **[{d['name']}]({d['pubmed']})** ({d['stat']}) — {d['mechanism']}")
+            st.dataframe(drugs_df[drugs_df["Subtype"].isin(sub_filter)], width="stretch")
 
     # ------------------------------------------------------------------
     # TAB 4: Mechanistic PPI Network (STRING-db)
     # ------------------------------------------------------------------
     with tab4:
-        st.subheader("STRING-db Protein-Protein Interaction Bridges")
+        st.markdown("#### STRING-db Mechanistic Bridges (Blood Panel ↔ ALS & Drug Targets)")
         col_img, col_tbl = st.columns([1.15, 1])
         with col_img:
             if os.path.exists(PPI_IMG):
-                st.image(PPI_IMG, caption="Human PPI Network (STRING-db, score >= 0.400)")
+                st.image(PPI_IMG, caption="Human Protein-Protein Interaction Network (STRING-db, score >= 0.400)")
             else:
                 st.info("Run 06_string_ppi_network.py to render string_ppi_network.png here.")
 
@@ -508,23 +725,32 @@ def main():
                 st.dataframe(filt_ppi, width="stretch")
             else:
                 st.markdown(
-                    "- **SOD1 ↔ RNF19A** (`0.954`) — E3 ligase targeting mutant SOD1\n"
-                    "- **TARDBP ↔ FMR1** (`0.686`) — Core RNA-binding & TDP-43 bridge\n"
-                    "- **IQGAP2 ↔ RELA / NFKB1** (`0.654` / `0.418`) — Withaferin A NF-κB axis\n"
-                    "- **FMR1 ↔ TIA1 / DDX3X** (`0.648` / `0.568`) — Stress granule network"
+                    """
+                    <div class="axis-card">
+                        <h4>Key Validated Bridges</h4>
+                        <p>
+                        • <b>SOD1 ↔ RNF19A</b> (0.954) — E3 ligase targeting mutant SOD1<br>
+                        • <b>TARDBP ↔ FMR1</b> (0.686) — Core RNA-binding & TDP-43 bridge<br>
+                        • <b>IQGAP2 ↔ RELA / NFKB1</b> (0.654 / 0.418) — Withaferin A NF-κB axis<br>
+                        • <b>FMR1 ↔ TIA1 / DDX3X</b> (0.648 / 0.568) — Stress granule network
+                        </p>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
                 )
 
     # ------------------------------------------------------------------
     # TAB 5: Active Biomarker Panel & Cross-Cohort Benchmarks
     # ------------------------------------------------------------------
     with tab5:
-        st.subheader(f"Active {n_panel}-Gene Biomarker Panel & Validation Benchmarks")
+        st.markdown(f"#### Active {n_panel}-Gene Biomarker Panel & Cross-Cohort Benchmarks")
         m1, m2, m3, m4 = st.columns(4)
         m1.metric("GSE234297 5-Fold CV AUC", "0.996", "94.8% Accuracy")
         m2.metric("GSE234297 Hold-Out AUC", "1.000", "20 / 20 Unseen")
         m3.metric("GSE112680 Dutch Whole Blood", "N = 376", "79.8% Ox / 20.2% SG")
         m4.metric("GSE115259 Italian PBMCs", "N = 11", "Tissue-Shift QC Proof")
 
+        st.write("")
         st.dataframe(
             active_panel.sort_values("Model_Weight", key=abs, ascending=False),
             width="stretch",
